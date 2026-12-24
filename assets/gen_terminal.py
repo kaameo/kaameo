@@ -39,10 +39,9 @@ STACK = [
     ("Infra", "Docker, Kubernetes"),
 ]
 ABOUT = [  # **bold** → highlighted
-    "대용량 트래픽과 **이벤트 기반 아키텍처**에 관심이 많습니다",
-    "주로 **Spring Boot**와 **NestJS**로 서버를 만듭니다",
-    "**Kafka, Kubernetes** 등 분산 시스템을 공부합니다",
-    "요즘은 **Spring AI**로 벡터 검색, RAG를 실험하고 있습니다",
+    "Building **event-driven** backends for **high traffic**",
+    "Deep into **distributed systems** & **reliability**",
+    "Currently exploring **Spring AI**",
 ]
 
 # Capybara with a tangerine hat (from icons/귤 모자를 쓴 통통한 카피바라.png) — one letter per cell, see ART_STYLE
@@ -59,7 +58,7 @@ ART = """
 .............OOMMMBBBBBBBBBBBBBBBBBBBBBBBBBBOO................
 .............OOOOBBBBBBBBBBBBBBBBBBBBBBBBBBBBB................
 .............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...............
-...........OBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBOOOO..............
+...........OBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..............
 ..........BBBBBBBBBBBBBBOOOOOOBBBMMMMMMMMMMBOOOOBO............
 .........OBBBBBBBBBCCCBBBBBBBBBBMMMMMOMMMOMMMBBBCCC...........
 ........OBBBBBBBBCCCCCCCBBBBBBBMMMMMMOOOOOMMMBBBCCCO..........
@@ -222,7 +221,7 @@ def is_wide(text: str) -> bool:
 
 
 # An info row is a list of text pieces: (x, anchor, parts[, fit]) — fit pins the rendered width (SVG textLength)
-def kv(key, value, x0=INFO_X, x1=INFO_END, key_color=ORANGE, value_parts=None):
+def kv(key, value, x0: float = INFO_X, x1: float = INFO_END, key_color=ORANGE, value_parts=None):
     head = f". {key}: "
     # long values (e.g. blog titles) are cut so the right-aligned value never runs into the key
     value_parts = clip(value_parts or [(value, CYAN)], (x1 - x0) - width(head) - CELL * (MIN_DOTS + 1))
