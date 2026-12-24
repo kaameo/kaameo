@@ -103,7 +103,6 @@ PAD_X, W = 24, 980
 INFO_X = 410                               # left edge of the info column
 INFO_END = W - PAD_X                       # right edge (values are right-aligned)
 INFO_COLS = int((INFO_END - INFO_X) / CELL)
-COL_SPLIT = INFO_X + (INFO_END - INFO_X) * 0.55  # two-column stats rows
 MIN_DOTS, ELLIPSIS = 2, "…"                # dot leader minimum · marker for values cut to fit
 KST = timezone(timedelta(hours=9), "KST")
 
@@ -135,11 +134,7 @@ def blog_posts():
 PROFILE_QUERY = """query($login: String!) {
   user(login: $login) {
     createdAt
-    followers { totalCount }
-    repositoriesContributedTo(includeUserRepositories: false,
-                              contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]) { totalCount }
-    repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, first: 100) {
-      totalCount nodes { stargazerCount } }
+    repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC) { totalCount }
     contributionsCollection { contributionCalendar {
       totalContributions weeks { contributionDays { contributionCount } } } }
   }
@@ -149,13 +144,13 @@ PROFILE_QUERY = """query($login: String!) {
 def github_stats(token):
     user = graphql(token, PROFILE_QUERY, {"login": USER})["user"]
 
-    # all-time commits: contributionsCollection spans at most one year, so query each year
+    # all-time totals: contributionsCollection spans at most one year, so query each year
     now = datetime.now(timezone.utc)
     created = datetime.fromisoformat(user["createdAt"].replace("Z", "+00:00"))
     years = "\n".join(
         f'y{y}: contributionsCollection(from: "{max(created, datetime(y, 1, 1, tzinfo=timezone.utc)):%Y-%m-%dT%H:%M:%SZ}", '
         f'to: "{min(now, datetime(y, 12, 31, 23, 59, 59, tzinfo=timezone.utc)):%Y-%m-%dT%H:%M:%SZ}") '
-        f'{{ totalCommitContributions }}'
+        f'{{ totalPullRequestContributions contributionCalendar {{ totalContributions }} }}'
         for y in range(created.year, now.year + 1))
     per_year = graphql(token, f'query($login: String!) {{ user(login: $login) {{ {years} }} }}', {"login": USER})["user"]
 
@@ -171,13 +166,14 @@ def github_stats(token):
             break
         current += 1
 
+    recent = days[-365:]
     return {
         "repos": user["repositories"]["totalCount"],
-        "contributed": user["repositoriesContributedTo"]["totalCount"],
-        "stars": sum(n["stargazerCount"] for n in user["repositories"]["nodes"]),
-        "followers": user["followers"]["totalCount"],
-        "commits": sum(v["totalCommitContributions"] for v in per_year.values()),
+        "prs": sum(v["totalPullRequestContributions"] for v in per_year.values()),
         "contributions": cal["totalContributions"],
+        "all_time": sum(v["contributionCalendar"]["totalContributions"] for v in per_year.values()),
+        "active_days": sum(1 for c in recent if c > 0),
+        "total_days": len(recent),
         "streak": current,
         "longest": longest,
     }
@@ -254,19 +250,48 @@ def info_rows(posts, stats):
     rows += [kv(f"{d:%Y-%m-%d}", None, key_color=MUTED, value_parts=[(t, FG)]) for d, t in posts] \
         or [plain([("(no posts yet)", MUTED)])]
     if stats:
-        left, right = (INFO_X, COL_SPLIT - CELL * 2), (COL_SPLIT + CELL * 2, INFO_END)
-        sep = (COL_SPLIT, "middle", [("|", DIM)])
+        bar_w = 20
+        ratio = stats["active_days"] / max(stats["total_days"], 1)
+        filled = round(ratio * bar_w)
+        bar = [("[", DIM), ("█" * filled, GREEN), ("░" * (bar_w - filled), DIM), ("]", DIM)]
 
-        def pair(lk, lv, rk, rv):
-            return kv(lk, None, *left, value_parts=lv) + [sep] + kv(rk, None, *right, value_parts=rv)
+        def stat_row(label, value_parts):
+            return plain([(". ", DIM), (f"{label + ':':<15}", ORANGE), *value_parts])
 
-        contributed = [(f" {{Contributed: {stats['contributed']}}}", MUTED)] if stats["contributed"] else []
-        rows += [None, header("GitHub Stats")]
+        grid = [
+            ("Contributions", [
+                [(f"{stats['contributions']:,}", GREEN), (" /yr", MUTED)],
+                [(f"{stats['all_time']:,}", CYAN), (" all-time", MUTED)],
+                [(f"{stats['prs']:,}", CYAN), (" PRs", MUTED)],
+            ]),
+            ("Streak", [
+                [(f"{stats['streak']}d", GREEN), (" current", MUTED)],
+                [(f"{stats['longest']}d", CYAN), (" best", MUTED)],
+                [(f"{stats['repos']}", CYAN), (" repos", MUTED)],
+            ]),
+        ]
+        cell_len = lambda parts: sum(len(s) for s, _ in parts)  # noqa: E731
+        widths = [max(cell_len(cols[i]) for _, cols in grid) for i in range(len(grid[0][1]))]
+
+        def aligned(cols):
+            out = []
+            for i, parts in enumerate(cols):
+                if i:
+                    out.append((" · ", DIM))
+                out.extend(parts)
+                pad = widths[i] - cell_len(parts)
+                if pad and i < len(cols) - 1:
+                    out.append((" " * pad, FG))
+            return out
+
+        rows += [None, header("Activity")]
         rows += [
-            pair("Repos", [(f"{stats['repos']}", CYAN), *contributed], "Stars", [(f"{stats['stars']:,}", CYAN)]),
-            pair("Commits", [(f"{stats['commits']:,}", CYAN)], "Followers", [(f"{stats['followers']:,}", CYAN)]),
-            pair("Contributions", [(f"{stats['contributions']:,}", GREEN), (" /yr", MUTED)],
-                 "Streak", [(f"{stats['streak']}d", GREEN), (f" / max {stats['longest']}d", MUTED)]),
+            stat_row("Active Days", [
+                *bar,
+                (f"  {round(ratio * 100)}%", GREEN),
+                (f" ({stats['active_days']}/{stats['total_days']}d)", MUTED),
+            ]),
+            *[stat_row(label, aligned(cols)) for label, cols in grid],
         ]
     return rows
 
