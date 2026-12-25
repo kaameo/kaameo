@@ -22,7 +22,7 @@ from pathlib import Path
 # ── CONTENT ─────────────────────────────────────────────────────────────
 USER = "kaameo"
 BLOG = "https://kaameo.github.io"  # README wraps the image in a link to this URL
-FEED = f"{BLOG}/rss.xml"
+FEEDS = [f"{BLOG}/rss.xml", f"{BLOG}/digests/rss.xml"]
 CLICK_HINT = "# ← click"  # comment typed after the final `open` command
 MAX_POSTS = 3
 
@@ -35,7 +35,7 @@ SYSTEM = [  # (key, value)
 STACK = [
     ("Languages.Programming", "Java, TypeScript, Go"),
     ("Frameworks", "Spring Boot, NestJS"),
-    ("Data & Messaging", "Kafka, PostgreSQL"),
+    ("Data & Messaging", "PostgreSQL, Kafka"),
     ("Infra", "Docker, Kubernetes"),
 ]
 ABOUT = [  # **bold** → highlighted
@@ -103,7 +103,7 @@ PAD_X, W = 24, 980
 INFO_X = 410                               # left edge of the info column
 INFO_END = W - PAD_X                       # right edge (values are right-aligned)
 INFO_COLS = int((INFO_END - INFO_X) / CELL)
-MIN_DOTS, ELLIPSIS = 2, "…"                # dot leader minimum · marker for values cut to fit
+MIN_DOTS, ELLIPSIS = 6, "…"                # dot leader minimum · marker for values cut to fit
 KST = timezone(timedelta(hours=9), "KST")
 
 
@@ -124,10 +124,11 @@ def graphql(token, query, variables=None):
 
 def blog_posts():
     posts = []
-    for item in ET.fromstring(http(FEED)).iter("item"):
-        title, pub = item.findtext("title"), item.findtext("pubDate")
-        if title and pub:
-            posts.append((parsedate_to_datetime(pub).date(), title.strip()))
+    for feed in FEEDS:
+        for item in ET.fromstring(http(feed)).iter("item"):
+            title, pub = item.findtext("title"), item.findtext("pubDate")
+            if title and pub:
+                posts.append((parsedate_to_datetime(pub).date(), title.strip()))
     return sorted(posts, reverse=True)[:MAX_POSTS]
 
 
